@@ -1,0 +1,20 @@
+# ── Zig build artifacts ──────────────────────────────
+.zig-cache/
+zig-out/
+
+# ── Zig package cache (fetched dependencies) ──────────
+zig-pkg/
+
+# ── Compiled object files ─────────────────────────────
+*.o
+
+# ── Nix build result symlink ──────────────────────────
+result
+
+# ── Agent workspace ───────────────────────────────────
+.sisyphus/
+
+# test pictures
+*.bmp
+*.png
+
