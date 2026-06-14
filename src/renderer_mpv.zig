@@ -52,6 +52,9 @@ pub const MpvRenderer = struct {
         const wakeup_fd = try util.createEventfd(0);
         errdefer util.closeFd(wakeup_fd);
 
+        const c_path = try std.heap.page_allocator.dupeZ(u8, file_path);
+        defer std.heap.page_allocator.free(c_path);
+
         // 1. Create mpv handle
         const handle = c.mpv_create() orelse return error.MpvCreateFailed;
         errdefer c.mpv_destroy(handle);
@@ -106,7 +109,7 @@ pub const MpvRenderer = struct {
         // 6. Load the video file
         const cmd = [_][*c]const u8{
             "loadfile",
-            @ptrCast(file_path.ptr),
+            c_path.ptr,
             null,
         };
         if (c.mpv_command(handle, @constCast(&cmd)) < 0) {
@@ -152,7 +155,12 @@ pub const MpvRenderer = struct {
         if ((flags & c.MPV_RENDER_UPDATE_FRAME) == 0) return;
 
         // Set up render parameters.
-        const fbo: c_int = 0; // render to default framebuffer (0 = window surface)
+        const fbo = c.mpv_opengl_fbo{
+            .fbo = 0, // default framebuffer (current EGL surface)
+            .w = @intCast(output.width),
+            .h = @intCast(output.height),
+            .internal_format = 0,
+        };
         const flip_y: c_int = 1; // mpv renders upside-down by default
 
         var rparams: [3]c.mpv_render_param = undefined;

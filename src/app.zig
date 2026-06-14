@@ -124,15 +124,17 @@ pub const App = struct {
             }
         }
 
-        // 4. For the image backend the GL context must be current during
-        //    Renderer.init() because ImageRenderer creates textures/shaders/VBOs.
-        if (backend == .image) {
+        // 4. GL-based render backends need the shared context current during
+        //    Renderer.init(): ImageRenderer uploads GL objects, and MpvRenderer
+        //    creates libmpv's OpenGL render context.
+        if (backend == .image or backend == .mpv) {
             for (wayland.outputs.items) |output| {
                 if (output.configured and output.egl_surface != null) {
                     egl_mod.makeCurrent(&egl, output) catch |err| {
                         log.err("cannot make EGL current for renderer init: {}", .{err});
                         return err;
                     };
+                    errdefer egl_mod.makeCurrentNone(&egl);
                     break;
                 }
             } else {
