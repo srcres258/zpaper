@@ -43,6 +43,8 @@ main.zig  → cli.parse() → App.init() → event_loop.run()
 **Tear-down order is critical** (idempotent deinits):
 `renderer → EGL makeCurrentNone → EGL surfaces → EGL context → Wayland resources → config → CLI args`
 
+**`@import("wayland")`** is a **build-time generated module** (not a static file). zig-wayland's `Scanner` creates bindings from vendored XML in `protocols/` plus system `wayland.xml`. The build script bundles this into a module added as `exe.root_module.addImport("wayland", wayland_mod)`.
+
 ## Zig 0.16 Convention Notes
 
 - **No `std.os.argv`** — use `std.process.Args` API (see main.zig:17)
@@ -50,9 +52,9 @@ main.zig  → cli.parse() → App.init() → event_loop.run()
 - `linkLibc` is on (root module) — required for C interop with mpv, stb_image, EGL
 - `//!` doc comments on every file describing module purpose
 - `// ── section headers ──` visual separators throughout
-- All file-scoped error sets use custom error enums (no `anyerror`)
+- All file-scoped error sets use specific error values (no `anyerror`)
 - Allocators are passed explicitly; `errdefer` used for cleanup paths
-- **`std.heap.page_allocator`** used for transient C string allocations (e.g. renderer_image.zig:80)
+- **`std.heap.page_allocator`** used for transient C string allocations (e.g. renderer_image.zig:80) — short-lived, passed to C APIs that don't take ownership
 
 ## Protocol Bindings
 
@@ -78,6 +80,15 @@ main.zig  → cli.parse() → App.init() → event_loop.run()
 - **Config file size limit**: parser reads into a fixed 1 MiB buffer (config.zig:46)
 - **~ path expansion**: only bare `~` and `~/` are supported (not `~user`). Requires `$HOME` env var (config.zig:181-201)
 - **GLES2, not desktop GL** — the image renderer uses `attribute`/`varying` qualifiers (GLES2), not `in`/`out` (GLES3/desktop)
+- **Signal handling via signalfd** — SIGTERM/SIGINT are blocked and delivered through a `signalfd` fd polled in the event loop. This avoids interrupting `poll()` and enables graceful cleanup. Do not add `signal()` handlers.
+- **Layer-shell stale configure guard** — configure events are filtered by serial number (`serial <= output.serial` → ignored) to avoid processing stale/duplicate configures (layer_shell.zig:76)
+- **No auto-reconnect or file-watch mode** — on compositor disconnect (HUP), the daemon exits. No wallpaper file change detection exists.
+- **`root.zig` is empty** — just `const std = @import("std");`. Do not import or use it as a library root.
+- **`.gitignore` hides `*.png` and `*.bmp`** — test images (`test.png`, `valid_test.png`, `valid_test.bmp`) exist in the repo root locally but are not committed. `git status` will show them as untracked; this is normal.
+
+### Nix derivation quirk
+
+The `flake.nix` packages a full build derivation that patches `build.zig.zon` to replace the URL+hash dependency with a local `vendor/zig-wayland` symlink. The dev shell (`nix develop`) does NOT do this — it uses the normal URL fetch. If building the Nix package fails, check the `postPatch` substitution.
 
 ## Style
 
