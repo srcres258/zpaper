@@ -2,8 +2,8 @@
 //!
 //! Monitors the Wayland display fd, an optional mpv eventfd, and
 //! OS signals (SIGTERM/SIGINT) via signalfd.  All I/O is non-blocking:
-//! wl_display_dispatch_pending() handles Wayland events and
-//! readEventfd() drains the mpv wakeup notification.
+//! the Wayland fd is consumed with prepareRead/readEvents/cancelRead,
+//! and readEventfd() drains the mpv wakeup notification.
 //!
 //! After each event dispatch, renders every configured output via
 //! the shared EGL context and optional mpv/image renderer.
@@ -28,6 +28,10 @@ const Renderer = renderer_mod.Renderer;
 ///  - wl_display.dispatchPending() returns an unrecoverable error
 pub fn run(state: *WaylandState, egl: ?*EglState, renderer: ?*Renderer) !void {
     const display_fd = state.display.getFd();
+    const uses_mpv = if (renderer) |r| switch (r.*) {
+        .mpv => true,
+        .image => false,
+    } else false;
 
     // ── signal handling via signalfd ──────────────────────────────────
     // Block SIGTERM and SIGINT so they are delivered through the signalfd
@@ -46,6 +50,12 @@ pub fn run(state: *WaylandState, egl: ?*EglState, renderer: ?*Renderer) !void {
     const mpv_fd = if (renderer) |r| r.getWakeupFd() else -1;
 
     while (state.running) {
+        var mpv_frame_ready = false;
+
+        // Prepare to read new Wayland events. If the queue is already non-empty,
+        // prepareRead() fails and dispatchPending() below will consume them.
+        const wayland_prepared = state.display.prepareRead();
+
         // Flush any queued Wayland requests before blocking in poll.
         _ = state.display.flush();
 
@@ -76,9 +86,15 @@ pub fn run(state: *WaylandState, egl: ?*EglState, renderer: ?*Renderer) !void {
             break;
         }
 
-        if (wl_revents & std.posix.POLL.IN != 0) {
-            _ = state.display.dispatchPending();
+        if (wayland_prepared) {
+            if (wl_revents & std.posix.POLL.IN != 0) {
+                _ = state.display.readEvents();
+            } else {
+                state.display.cancelRead();
+            }
         }
+
+        _ = state.display.dispatchPending();
 
         // ── signals ───────────────────────────────────────────────────
         if (fds[1].revents & std.posix.POLL.IN != 0) {
@@ -99,6 +115,7 @@ pub fn run(state: *WaylandState, egl: ?*EglState, renderer: ?*Renderer) !void {
             util.readEventfd(mpv_fd) catch {};
             if (renderer) |r| {
                 r.processEvents();
+                mpv_frame_ready = r.update() catch false;
             }
         }
 
@@ -108,6 +125,21 @@ pub fn run(state: *WaylandState, egl: ?*EglState, renderer: ?*Renderer) !void {
                 if (!output.configured or output.egl_surface == null) continue;
 
                 if (renderer) |r| {
+                    if (uses_mpv) {
+                        if (output.frame_callback != null) {
+                            if (mpv_frame_ready) output.needs_redraw = true;
+                            continue;
+                        }
+
+                        if (!mpv_frame_ready and !output.needs_redraw) continue;
+
+                        output.needs_redraw = false;
+                        r.render(egl_ptr, output) catch continue;
+                        output.requestFrameCallback() catch {};
+                        egl_mod.swapBuffers(egl_ptr, output) catch {};
+                        continue;
+                    }
+
                     r.render(egl_ptr, output) catch continue;
                 } else {
                     egl_mod.makeCurrent(egl_ptr, output) catch continue;

@@ -225,7 +225,13 @@ pub const App = struct {
     pub fn run(self: *App) !void {
         // Initial render so the user sees something immediately,
         // before the event loop's first poll() blocks.
-        self.renderOutputs();
+        const skip_initial_render = if (self.renderer) |r| switch (r) {
+            .mpv => true,
+            .image => false,
+        } else false;
+        if (!skip_initial_render) {
+            self.renderOutputs();
+        }
 
         // Enter the event loop.  Blocks in poll(), dispatches Wayland
         // events, processes mpv wakeups, and re-renders after every wakeup.

@@ -147,13 +147,6 @@ pub const MpvRenderer = struct {
         // Bind the shared GL context to this output's surface.
         try egl_mod.makeCurrent(egl, output);
 
-        // Check for new frames from mpv.
-        const flags = c.mpv_render_context_update(self.render_ctx);
-        if (flags < 0) return error.MpvUpdateFailed;
-
-        // No new frame available — nothing to render.
-        if ((flags & c.MPV_RENDER_UPDATE_FRAME) == 0) return;
-
         // Set up render parameters.
         const fbo = c.mpv_opengl_fbo{
             .fbo = 0, // default framebuffer (current EGL surface)
@@ -162,8 +155,9 @@ pub const MpvRenderer = struct {
             .internal_format = 0,
         };
         const flip_y: c_int = 1; // mpv renders upside-down by default
+        const block_for_target_time: c_int = 0;
 
-        var rparams: [3]c.mpv_render_param = undefined;
+        var rparams: [4]c.mpv_render_param = undefined;
         rparams[0] = .{
             .type = c.MPV_RENDER_PARAM_OPENGL_FBO,
             .data = @constCast(@ptrCast(&fbo)),
@@ -173,6 +167,10 @@ pub const MpvRenderer = struct {
             .data = @constCast(@ptrCast(&flip_y)),
         };
         rparams[2] = .{
+            .type = c.MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
+            .data = @constCast(@ptrCast(&block_for_target_time)),
+        };
+        rparams[3] = .{
             .type = c.MPV_RENDER_PARAM_INVALID,
             .data = null,
         };
@@ -206,5 +204,13 @@ pub const MpvRenderer = struct {
                 else => {},
             }
         }
+    }
+
+    /// Consume libmpv's update notification and report whether a fresh frame is
+    /// ready to be rendered on all outputs.
+    pub fn update(self: *MpvRenderer) !bool {
+        const flags = c.mpv_render_context_update(self.render_ctx);
+        if (flags < 0) return error.MpvUpdateFailed;
+        return (flags & c.MPV_RENDER_UPDATE_FRAME) != 0;
     }
 };

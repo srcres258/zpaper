@@ -27,6 +27,10 @@ pub const Output = struct {
     /// wl_surface backing the layer surface.
     surface: ?*wl.Surface,
 
+    /// Pending wl_surface.frame callback while waiting for the compositor to
+    /// present the last submitted frame.
+    frame_callback: ?*wl.Callback,
+
     /// zwlr_layer_surface_v1 anchored to fill the output.
     layer_surface: ?*zwlr.LayerSurfaceV1,
 
@@ -58,6 +62,7 @@ pub const Output = struct {
             .height = 0,
             .scale = 1,
             .surface = null,
+            .frame_callback = null,
             .layer_surface = null,
             .egl_window = null,
             .egl_surface = null,
@@ -73,6 +78,10 @@ pub const Output = struct {
     /// Destroy the layer surface, wl_surface, wl_output, free the name
     /// string, and free the Output allocation itself.
     pub fn deinit(self: *Output) void {
+        if (self.frame_callback) |cb| {
+            cb.destroy();
+            self.frame_callback = null;
+        }
         if (self.layer_surface) |ls| {
             ls.destroy();
             self.layer_surface = null;
@@ -100,6 +109,17 @@ pub const Output = struct {
         }
         // Name not yet received — can't match a specific target.
         return false;
+    }
+
+    /// Request a frame callback so the compositor can signal when the surface
+    /// is ready for another submitted frame.
+    pub fn requestFrameCallback(self: *Output) !void {
+        if (self.frame_callback != null) return;
+
+        const surface = self.surface orelse return error.NoSurface;
+        const callback = try surface.frame();
+        callback.setListener(*Output, frameCallbackListener, self);
+        self.frame_callback = callback;
     }
 
     /// Listener for wl_output events.
@@ -133,6 +153,17 @@ pub const Output = struct {
                 });
             },
             else => {},
+        }
+    }
+
+    fn frameCallbackListener(callback: *wl.Callback, event: wl.Callback.Event, output: *Output) void {
+        switch (event) {
+            .done => {
+                callback.destroy();
+                if (output.frame_callback == callback) {
+                    output.frame_callback = null;
+                }
+            },
         }
     }
 };

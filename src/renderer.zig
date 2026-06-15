@@ -67,4 +67,13 @@ pub const Renderer = union(Backend) {
             .image => {},
         }
     }
+
+    /// Consume a backend wakeup and report whether a fresh frame is ready.
+    /// Image backends do not have asynchronous frame production.
+    pub fn update(self: *Renderer) !bool {
+        return switch (self.*) {
+            .mpv => |*mpv| try mpv.update(),
+            .image => false,
+        };
+    }
 };
