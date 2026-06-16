@@ -15,7 +15,7 @@
       };
     in pkgs.stdenv.mkDerivation {
       pname = "zpaper";
-      version = "0.0.0";
+      version = "0.1.1";
       src = ./.;
 
       nativeBuildInputs = with pkgs; [
