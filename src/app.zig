@@ -223,13 +223,15 @@ pub const App = struct {
     /// Render one frame on every configured output, then enter the
     /// compositor event loop (blocks until SIGTERM / SIGINT or disconnect).
     pub fn run(self: *App) !void {
-        // Initial render so the user sees something immediately,
-        // before the event loop's first poll() blocks.
-        const skip_initial_render = if (self.renderer) |r| switch (r) {
+        const uses_mpv = if (self.renderer) |r| switch (r) {
             .mpv => true,
             .image => false,
         } else false;
-        if (!skip_initial_render) {
+
+        // Prime compositor pacing for mpv before steady-state rendering.
+        if (uses_mpv) {
+            self.primeMpvOutputs();
+        } else {
             self.renderOutputs();
         }
 
@@ -258,6 +260,43 @@ pub const App = struct {
 
                 egl_mod.swapBuffers(egl, output) catch {};
             }
+        }
+    }
+
+    /// Submit a single clear frame with a frame callback for mpv startup.
+    /// This gives the compositor one refresh cycle to settle before the
+    /// first real video frame is presented.
+    fn primeMpvOutputs(self: *App) void {
+        if (self.egl) |*egl| {
+            var primed_outputs: usize = 0;
+
+            for (self.wayland.outputs.items) |output| {
+                if (!output.configured or output.egl_surface == null) continue;
+
+                egl_mod.makeCurrent(egl, output) catch |err| {
+                    log.warn("mpv startup priming failed to make EGL current for {s}: {}", .{
+                        output.name orelse "(unnamed)", err,
+                    });
+                    continue;
+                };
+
+                egl_mod.renderClear(output);
+                output.requestFrameCallback() catch |err| {
+                    log.warn("mpv startup priming failed to request frame callback for {s}: {}", .{
+                        output.name orelse "(unnamed)", err,
+                    });
+                };
+
+                egl_mod.swapBuffers(egl, output) catch |err| {
+                    log.warn("mpv startup priming failed to swap buffers for {s}: {}", .{
+                        output.name orelse "(unnamed)", err,
+                    });
+                };
+
+                primed_outputs += 1;
+            }
+
+            log.info("mpv startup priming submitted on {d} output(s)", .{primed_outputs});
         }
     }
 };

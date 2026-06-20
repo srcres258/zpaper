@@ -32,6 +32,7 @@ pub fn run(state: *WaylandState, egl: ?*EglState, renderer: ?*Renderer) !void {
         .mpv => true,
         .image => false,
     } else false;
+    var logged_first_mpv_render = false;
 
     // ── signal handling via signalfd ──────────────────────────────────
     // Block SIGTERM and SIGINT so they are delivered through the signalfd
@@ -135,6 +136,10 @@ pub fn run(state: *WaylandState, egl: ?*EglState, renderer: ?*Renderer) !void {
 
                         output.needs_redraw = false;
                         r.render(egl_ptr, output) catch continue;
+                        if (!logged_first_mpv_render) {
+                            log.info("mpv first video frame rendered", .{});
+                            logged_first_mpv_render = true;
+                        }
                         output.requestFrameCallback() catch {};
                         egl_mod.swapBuffers(egl_ptr, output) catch {};
                         continue;
