@@ -14,6 +14,7 @@ zpaper sets animated (video) or static (image) wallpapers using the `wlr-layer-s
 - **Layer control** — `background`, `bottom`, `top`, `overlay`
 - **Audio toggle** — enable or mute video audio
 - **Loop control** — loop or play-once for videos
+- **Manual render device selection** — force zpaper onto a specific GPU via Mesa `DRI_PRIME` (device path input)
 - **mpv option passthrough** — pass arbitrary options directly to mpv (repeatable)
 - **Verbose logging** — `--verbose` / `-v` for debugging
 
@@ -73,6 +74,7 @@ zpaper [OPTIONS] OUTPUT FILE
 | `--mode MODE` | Scaling mode: `fill`, `fit`, `stretch`, `center`, `tile` | `fill` |
 | `--layer LAYER` | Layer-shell layer: `background`, `bottom`, `top`, `overlay` | `background` |
 | `--config PATH` | Path to TOML config file (overrides CLI positional args) | — |
+| `--render-device DEV` | Select the render GPU; pass `/dev/dri/renderD128` or `/dev/dri/by-path/...` | — |
 | `--audio` | Enable audio on video wallpapers | — |
 | `--no-audio` | Disable audio | ✓ (default) |
 | `--loop` | Loop video playback | ✓ (default) |
@@ -93,6 +95,9 @@ zpaper --mode center --audio DP-1 ~/wallpapers/forest.mp4
 # Pass custom mpv options
 zpaper --mpv-option volume=50 --mpv-option brightness=10 ALL ~/wallpapers/rain.webm
 
+# Force zpaper onto the discrete GPU on a dual-GPU laptop
+zpaper --render-device /dev/dri/renderD129 ALL ~/wallpapers/city.mp4
+
 # Use verbose logging for debugging
 zpaper -v ALL ~/wallpapers/test.png
 ```
@@ -111,6 +116,7 @@ zpaper --config ~/.config/zpaper/config.toml
 # Global defaults (applied to all outputs without their own entry)
 wallpaper_path = "~/wallpapers/default.png"
 wallpaper_backend = "auto"         # auto | static_ | dynamic
+render_device = "/dev/dri/renderD128"
 mode = "fill"                      # fill | fit | stretch | center | tile
 layer = "background"               # background | bottom | top | overlay
 loop = true
@@ -126,6 +132,7 @@ audio = false
 |---|---|---|
 | `wallpaper_path` | string | Path to wallpaper file (`~` expanded to `$HOME`). **Required** in per-output entries. |
 | `wallpaper_backend` | string | `auto` (detect from extension), `static_` (image), `dynamic` (video) |
+| `render_device` | string | GPU selector path; zpaper maps it to Mesa `DRI_PRIME` (e.g. `/dev/dri/renderD128` or `/dev/dri/by-path/...`) |
 | `mode` | string | Scaling mode: `fill`, `fit`, `stretch`, `center`, `tile` |
 | `layer` | string | Layer: `background`, `bottom`, `top`, `overlay` |
 | `loop` | bool | Loop video playback |

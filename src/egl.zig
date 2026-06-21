@@ -3,6 +3,7 @@
 //! Creates a single shared EGL context from the Wayland display,
 //! then creates per-output EGL surfaces backed by wl_egl_window.
 //! All rendering is performed through the shared context.
+const std = @import("std");
 const log = @import("log.zig");
 const wayland_mod = @import("wayland");
 const wl = wayland_mod.client.wl;
@@ -11,7 +12,82 @@ const Output = @import("output.zig").Output;
 const c = @cImport({
     @cInclude("EGL/egl.h");
     @cInclude("GLES2/gl2.h");
+    @cInclude("stdlib.h");
 });
+
+pub fn normalizeDevicePath(allocator: std.mem.Allocator, path: []const u8) ![]const u8 {
+    const path_z = try allocator.dupeZ(u8, path);
+    defer allocator.free(path_z);
+
+    var resolved: [std.fs.max_path_bytes]u8 = undefined;
+    const real = std.c.realpath(path_z.ptr, &resolved) orelse {
+        const err_code = std.c._errno().*;
+        log.err("failed to resolve render_device path '{s}': errno={d}", .{ path, err_code });
+        return error.InvalidRenderDevicePath;
+    };
+    return allocator.dupe(u8, std.mem.span(real));
+}
+
+fn deriveDriPrimeTag(allocator: std.mem.Allocator, requested_device: []const u8, normalized_device: []const u8) ![]const u8 {
+    const requested_base = std.fs.path.basename(requested_device);
+    if (std.mem.startsWith(u8, requested_base, "pci-") and std.mem.endsWith(u8, requested_base, "-render")) {
+        const trimmed = requested_base[0 .. requested_base.len - "-render".len];
+        var tag = try allocator.alloc(u8, trimmed.len);
+        for (trimmed, 0..) |ch, i| {
+            tag[i] = switch (ch) {
+                ':', '.' => '_',
+                else => ch,
+            };
+        }
+        return tag;
+    }
+
+    const dev_base = std.fs.path.basename(normalized_device);
+    const sysfs_path = try std.fs.path.join(allocator, &.{ "/sys/class/drm", dev_base, "device" });
+    defer allocator.free(sysfs_path);
+
+    const sysfs_path_z = try allocator.dupeZ(u8, sysfs_path);
+    defer allocator.free(sysfs_path_z);
+
+    var resolved: [std.fs.max_path_bytes]u8 = undefined;
+    const real = std.c.realpath(sysfs_path_z.ptr, &resolved) orelse {
+        const err_code = std.c._errno().*;
+        log.err("failed to resolve DRM sysfs path '{s}': errno={d}", .{ sysfs_path, err_code });
+        return error.InvalidRenderDevicePath;
+    };
+
+    const sysfs_base = std.fs.path.basename(std.mem.span(real));
+    if (sysfs_base.len == 0) return error.InvalidRenderDevicePath;
+
+    var tag = try allocator.alloc(u8, "pci-".len + sysfs_base.len);
+    @memcpy(tag[0.."pci-".len], "pci-");
+    for (sysfs_base, 0..) |ch, i| {
+        tag["pci-".len + i] = switch (ch) {
+            ':', '.' => '_',
+            else => ch,
+        };
+    }
+    return tag;
+}
+
+fn applyRenderDevice(allocator: std.mem.Allocator, render_device: []const u8) !void {
+    const normalized = try normalizeDevicePath(allocator, render_device);
+    defer allocator.free(normalized);
+
+    const dri_prime = try deriveDriPrimeTag(allocator, render_device, normalized);
+    defer allocator.free(dri_prime);
+
+    const dri_prime_z = try allocator.dupeZ(u8, dri_prime);
+    defer allocator.free(dri_prime_z);
+
+    if (c.setenv("DRI_PRIME", dri_prime_z.ptr, 1) != 0) {
+        const err_code = std.c._errno().*;
+        log.err("failed to set DRI_PRIME for render_device '{s}': errno={d}", .{ render_device, err_code });
+        return error.DriPrimeSetFailed;
+    }
+
+    log.info("selected render_device {s} -> DRI_PRIME={s}", .{ normalized, dri_prime });
+}
 
 // ── EGL display + shared context ──────────────────────────────────
 
@@ -25,14 +101,25 @@ pub const EglState = struct {
     /// Initialise EGL from a connected Wayland display.
     /// Performs display acquisition, initialisation, API binding,
     /// config selection, and context creation.
-    pub fn init(wl_display: *wl.Display) !EglState {
-        // Get EGL display from the native Wayland display pointer.
+    pub fn init(wl_display: *wl.Display, render_device: ?[]const u8) !EglState {
+        if (render_device) |requested_device| {
+            try applyRenderDevice(std.heap.page_allocator, requested_device);
+        }
+
         const display = c.eglGetDisplay(@ptrCast(wl_display));
+
         if (display == c.EGL_NO_DISPLAY) {
             const err_code = c.eglGetError();
             log.err("eglGetDisplay failed: 0x{x}", .{@as(u32, @intCast(err_code))});
             return error.EglGetDisplayFailed;
         }
+
+        var egl = EglState{
+            .display = display,
+            .config = undefined,
+            .context = c.EGL_NO_CONTEXT,
+        };
+        errdefer egl.deinit();
 
         // Initialise EGL, querying the version we get.
         var major: c.EGLint = 0;
@@ -81,11 +168,9 @@ pub const EglState = struct {
             return error.EglCreateContextFailed;
         }
 
-        return EglState{
-            .display = display,
-            .config = config,
-            .context = context,
-        };
+        egl.config = config;
+        egl.context = context;
+        return egl;
     }
 
     /// Tear down the EGL context and display connection.

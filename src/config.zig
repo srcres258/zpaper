@@ -28,6 +28,7 @@ pub const OutputConfig = struct {
 pub const Config = struct {
     wallpaper_path: ?[]const u8,
     wallpaper_backend: WallpaperBackend,
+    render_device: ?[]const u8,
     mode: ?cli.Mode,
     layer: ?cli.Layer,
     loop: ?bool,
@@ -55,6 +56,7 @@ pub const Config = struct {
         var config = Config{
             .wallpaper_path = null,
             .wallpaper_backend = .auto,
+            .render_device = null,
             .mode = null,
             .layer = null,
             .loop = null,
@@ -103,6 +105,7 @@ pub const Config = struct {
         self.per_output.deinit();
 
         if (self.wallpaper_path) |p| self.allocator.free(p);
+        if (self.render_device) |d| self.allocator.free(d);
         self.* = undefined;
     }
 };
@@ -252,6 +255,10 @@ fn parseTopLevel(config: *Config, line: []const u8) !void {
         config.wallpaper_path = try expandPath(config.allocator, path);
     } else if (std.mem.eql(u8, key, "wallpaper_backend")) {
         config.wallpaper_backend = try parseBackend(value);
+    } else if (std.mem.eql(u8, key, "render_device")) {
+        const device = try parseString(value);
+        if (config.render_device) |old| config.allocator.free(old);
+        config.render_device = try config.allocator.dupe(u8, device);
     } else if (std.mem.eql(u8, key, "mode")) {
         config.mode = try parseMode(value);
     } else if (std.mem.eql(u8, key, "layer")) {

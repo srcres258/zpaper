@@ -7,6 +7,7 @@ pub const CliArgs = struct {
     output: ?[]const u8,
     file: ?[]const u8,
     config_path: ?[]const u8,
+    render_device: ?[]const u8,
     mode: Mode,
     layer: Layer,
     no_audio: bool,
@@ -27,6 +28,7 @@ pub const CliArgs = struct {
         if (self.output) |o| self.allocator.free(o);
         if (self.file) |f| self.allocator.free(f);
         if (self.config_path) |c| self.allocator.free(c);
+        if (self.render_device) |d| self.allocator.free(d);
         self.* = undefined;
     }
 };
@@ -48,6 +50,7 @@ fn printUsage() void {
         \\                        Valid: background, bottom, top, overlay
         \\  --config PATH       Path to TOML config file
         \\                        When set, OUTPUT and FILE may be omitted
+        \\  --render-device DEV Select the EGL render device (e.g. /dev/dri/renderD128)
         \\  --no-audio          Disable audio (default)
         \\  --audio             Enable audio
         \\  --loop              Loop video playback (default)
@@ -70,6 +73,7 @@ pub fn parse(allocator: std.mem.Allocator, raw_argv: []const [:0]const u8) !CliA
         .output = null,
         .file = null,
         .config_path = null,
+        .render_device = null,
         .mode = .fill,
         .layer = .background,
         .no_audio = true,
@@ -126,6 +130,12 @@ pub fn parse(allocator: std.mem.Allocator, raw_argv: []const [:0]const u8) !CliA
             result.config_path = try allocator.dupe(u8, argv[i]);
         } else if (std.mem.startsWith(u8, arg, "--config=")) {
             result.config_path = try allocator.dupe(u8, arg["--config=".len..]);
+        } else if (std.mem.eql(u8, arg, "--render-device")) {
+            i += 1;
+            if (i >= argv.len) return error.MissingRenderDevice;
+            result.render_device = try allocator.dupe(u8, argv[i]);
+        } else if (std.mem.startsWith(u8, arg, "--render-device=")) {
+            result.render_device = try allocator.dupe(u8, arg["--render-device=".len..]);
         } else if (std.mem.eql(u8, arg, "--mpv-option")) {
             i += 1;
             if (i >= argv.len) return error.MissingMpvOptionValue;

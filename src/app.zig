@@ -45,7 +45,7 @@ pub const App = struct {
         if (args.config_path) |config_path| {
             // ── Config-file mode ───────────────────────────────────────
             // Parse config; CLI runtime flags (output, file, mode, layer,
-            // loop, no_audio, mpv-option) are IGNORED in this mode.
+            // loop, no_audio, render_device, mpv-option) are IGNORED in this mode.
             const parsed = Config.parse(allocator, config_path) catch |err| {
                 log.err("failed to parse config '{s}': {}", .{ config_path, err });
                 return err; // fatal in config-file mode
@@ -73,6 +73,10 @@ pub const App = struct {
                 return error.MissingWallpaperPath;
             }
 
+            if (config.?.render_device) |render_device_path| {
+                log.info("config-file mode: render_device={s}", .{render_device_path});
+            }
+
             // Output target: when per_output entries exist, target all outputs
             // (per-output wallpaper assignment is future work).  nil = "ALL".
             output_target = null;
@@ -90,6 +94,10 @@ pub const App = struct {
             };
             mode = args.mode;
             output_target = args.output;
+
+            if (args.render_device) |render_device_path| {
+                log.info("CLI mode: render_device={s}", .{render_device_path});
+            }
         }
 
         if (wallpaper_path) |file_path| {
@@ -107,7 +115,8 @@ pub const App = struct {
         try wayland.discoverGlobals(output_target);
 
         // 2. EGL: shared context from the Wayland display.
-        var egl = EglState.init(wayland.display) catch |err| {
+        const render_device = if (config) |c| c.render_device else args.render_device;
+        var egl = EglState.init(wayland.display, render_device) catch |err| {
             log.err("EGL initialization failed: {}", .{err});
             return err;
         };
