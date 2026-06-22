@@ -21,9 +21,9 @@ pub const Renderer = union(Backend) {
     image: renderer_image.ImageRenderer,
 
     /// Create a renderer for the given backend and input file.
-    pub fn init(backend: Backend, file_path: []const u8, mode: cli.Mode) !Renderer {
+    pub fn init(backend: Backend, file_path: []const u8, mode: cli.Mode, render_device: ?[]const u8) !Renderer {
         return switch (backend) {
-            .mpv => .{ .mpv = try renderer_mpv.MpvRenderer.init(file_path) },
+            .mpv => .{ .mpv = try renderer_mpv.MpvRenderer.init(file_path, render_device) },
             .image => .{ .image = try renderer_image.ImageRenderer.init(file_path, mode) },
         };
     }

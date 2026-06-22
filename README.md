@@ -14,7 +14,7 @@ zpaper sets animated (video) or static (image) wallpapers using the `wlr-layer-s
 - **Layer control** — `background`, `bottom`, `top`, `overlay`
 - **Audio toggle** — enable or mute video audio
 - **Loop control** — loop or play-once for videos
-- **Manual render device selection** — force zpaper onto a specific GPU via Mesa `DRI_PRIME` (device path input)
+- **Manual render device selection** — force zpaper onto a specific GPU via Mesa `DRI_PRIME`; when set, mpv hwdec probing is disabled so no other DRM render node is opened
 - **mpv option passthrough** — pass arbitrary options directly to mpv (repeatable)
 - **Verbose logging** — `--verbose` / `-v` for debugging
 
@@ -74,7 +74,7 @@ zpaper [OPTIONS] OUTPUT FILE
 | `--mode MODE` | Scaling mode: `fill`, `fit`, `stretch`, `center`, `tile` | `fill` |
 | `--layer LAYER` | Layer-shell layer: `background`, `bottom`, `top`, `overlay` | `background` |
 | `--config PATH` | Path to TOML config file (overrides CLI positional args) | — |
-| `--render-device DEV` | Select the render GPU; pass `/dev/dri/renderD128` or `/dev/dri/by-path/...` | — |
+| `--render-device DEV` | Select the render GPU; pass `/dev/dri/renderD128` or `/dev/dri/by-path/...` (mpv hwdec probing is disabled to avoid cross-GPU device opens) | — |
 | `--audio` | Enable audio on video wallpapers | — |
 | `--no-audio` | Disable audio | ✓ (default) |
 | `--loop` | Loop video playback | ✓ (default) |
@@ -132,7 +132,7 @@ audio = false
 |---|---|---|
 | `wallpaper_path` | string | Path to wallpaper file (`~` expanded to `$HOME`). **Required** in per-output entries. |
 | `wallpaper_backend` | string | `auto` (detect from extension), `static_` (image), `dynamic` (video) |
-| `render_device` | string | GPU selector path; zpaper maps it to Mesa `DRI_PRIME` (e.g. `/dev/dri/renderD128` or `/dev/dri/by-path/...`) |
+| `render_device` | string | GPU selector path; zpaper maps it to Mesa `DRI_PRIME` (e.g. `/dev/dri/renderD128` or `/dev/dri/by-path/...`) and forces mpv software decode to avoid probing another DRM node |
 | `mode` | string | Scaling mode: `fill`, `fit`, `stretch`, `center`, `tile` |
 | `layer` | string | Layer: `background`, `bottom`, `top`, `overlay` |
 | `loop` | bool | Loop video playback |

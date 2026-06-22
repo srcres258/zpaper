@@ -43,11 +43,18 @@ pub const MpvRenderer = struct {
     render_ctx: ?*c.mpv_render_context,
     wakeup_fd: i32,
 
+    /// Select the mpv hwdec mode used for startup.
+    /// When a render_device is forced, disable hwdec probing entirely to
+    /// prevent libmpv from opening an unrelated DRM render node.
+    pub fn hwdecMode(render_device: ?[]const u8) []const u8 {
+        return if (render_device != null) "no" else "auto-safe";
+    }
+
     /// Initialize mpv and create an OpenGL render context.
     ///
     /// Flow: mpv_create → set options → mpv_initialize → create render context
     /// → set wakeup callback → load file
-    pub fn init(file_path: []const u8) !MpvRenderer {
+    pub fn init(file_path: []const u8, render_device: ?[]const u8) !MpvRenderer {
         // Create eventfd for wakeup notifications
         const wakeup_fd = try util.createEventfd(0);
         errdefer util.closeFd(wakeup_fd);
@@ -61,7 +68,15 @@ pub const MpvRenderer = struct {
 
         // 2. Set options before initialization
         _ = c.mpv_set_option_string(handle, "vo", "libmpv");
-        _ = c.mpv_set_option_string(handle, "hwdec", "auto-safe");
+        const hwdec = hwdecMode(render_device);
+        const hwdec_z = try std.heap.page_allocator.dupeZ(u8, hwdec);
+        defer std.heap.page_allocator.free(hwdec_z);
+        if (render_device) |device_path| {
+            log.info("mpv: render_device={s}; forcing hwdec=no to avoid cross-GPU probing", .{device_path});
+        } else {
+            log.info("mpv: no render_device set; using hwdec=auto-safe", .{});
+        }
+        _ = c.mpv_set_option_string(handle, "hwdec", hwdec_z.ptr);
         _ = c.mpv_set_option_string(handle, "loop-file", "inf");
         _ = c.mpv_set_option_string(handle, "audio", "no");
 

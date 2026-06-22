@@ -2,6 +2,7 @@ const std = @import("std");
 const cli = @import("cli.zig");
 const config = @import("config.zig");
 const egl = @import("egl.zig");
+const renderer_mpv = @import("renderer_mpv.zig");
 
 test "cli parses render_device flag" {
     const argv = [_][:0]const u8{
@@ -67,4 +68,9 @@ test "normalizeDevicePath resolves symlinks" {
     defer std.testing.allocator.free(normalized);
 
     try std.testing.expect(std.mem.endsWith(u8, normalized, "/renderD128"));
+}
+
+test "mpv hwdec is disabled when render_device is set" {
+    try std.testing.expectEqualStrings("auto-safe", renderer_mpv.MpvRenderer.hwdecMode(null));
+    try std.testing.expectEqualStrings("no", renderer_mpv.MpvRenderer.hwdecMode("/dev/dri/renderD129"));
 }

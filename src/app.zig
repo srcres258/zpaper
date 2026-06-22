@@ -158,7 +158,7 @@ pub const App = struct {
             const file_type = util.detectFileType(file_path);
             log.info("detected file type: {s} ({s})", .{ @tagName(file_type), file_path });
 
-            renderer = Renderer.init(backend, file_path, mode) catch |err| {
+            renderer = Renderer.init(backend, file_path, mode, render_device) catch |err| {
                 log.warn("renderer init failed for '{s}': {}", .{ file_path, err });
                 return err;
             };
