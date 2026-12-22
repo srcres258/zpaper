@@ -10,8 +10,8 @@
 
     mkZpaper = pkgs: let
       waylandSource = pkgs.fetchzip {
-        url = "https://codeberg.org/ifreund/zig-wayland/archive/main.tar.gz";
-        sha256 = "sha256-QZDZwUngM9Tb85ZhAW/fbKzXg09c1TYZCGWlg3KShBo=";
+        url = "https://codeberg.org/ifreund/zig-wayland/archive/23839e41161de025d71ce082561ecba1c5331281.tar.gz";
+        sha256 = "sha256-6iehxkESzs7BvKnKlq0XqAYzO2lnl4tdiksaKfuKDhA=";
       };
     in pkgs.stdenv.mkDerivation {
       pname = "zpaper";
@@ -39,8 +39,8 @@
         ln -s ${waylandSource} vendor/zig-wayland
 
         substituteInPlace build.zig.zon \
-          --replace-fail '        .url = "https://codeberg.org/ifreund/zig-wayland/archive/main.tar.gz",' '        .path = "vendor/zig-wayland",' \
-          --replace-fail '        .hash = "wayland-0.7.0-dev-lQa1kjT8AQDBstL61Gy3WCMtGwVaMN1p6w5wGfdDvP15",' ""
+          --replace-fail '.url = "https://codeberg.org/ifreund/zig-wayland/archive/23839e41161de025d71ce082561ecba1c5331281.tar.gz",' '.path = "vendor/zig-wayland",' \
+          --replace-fail '.hash = "wayland-0.7.0-dev-lQa1kl38AQC-kQolS5D4jV1GJ2rH2jv1VWHr14YLVnyn",' ""
       '';
 
       buildPhase = ''

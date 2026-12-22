@@ -33,8 +33,8 @@
     // internet connectivity.
     .dependencies = .{
         .wayland = .{
-            .url = "https://codeberg.org/ifreund/zig-wayland/archive/main.tar.gz",
-            .hash = "wayland-0.7.0-dev-lQa1kjT8AQDBstL61Gy3WCMtGwVaMN1p6w5wGfdDvP15",
+            .url = "https://codeberg.org/ifreund/zig-wayland/archive/23839e41161de025d71ce082561ecba1c5331281.tar.gz",
+            .hash = "wayland-0.7.0-dev-lQa1kl38AQC-kQolS5D4jV1GJ2rH2jv1VWHr14YLVnyn",
         },
     },
     .paths = .{
