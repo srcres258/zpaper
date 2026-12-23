@@ -21,7 +21,7 @@
       nativeBuildInputs = with pkgs; [
         pkg-config
         wayland-scanner
-        zig
+        zig_0_16
       ];
 
       buildInputs = with pkgs; [
@@ -84,7 +84,7 @@
         nativeBuildInputs = with pkgs; [
           pkg-config
           wayland-scanner
-          zig
+          zig_0_16
         ];
 
         # Libraries to link against
